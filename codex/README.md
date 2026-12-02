@@ -1,7 +1,7 @@
 # Sea-level agent — OpenAI Codex version
 
 The same agent with **OpenAI Codex CLI** as the harness and an OpenAI model as
-the brain. It uses the shared `noaa-tides` MCP server and the **same six skills**
+the brain. It uses the shared `noaa-tides` MCP server and the **same seven skills**
 as the Claude Code version: `SKILL.md` is an open format that both tools read.
 
 | Piece | Where |
@@ -28,7 +28,7 @@ sealevel codex doctor
 node bin/sealevel-codex.mjs web          # http://localhost:8767
 node bin/sealevel-codex.mjs              # terminal chat
 node bin/sealevel-codex.mjs ask "How has sea level changed at Wilmington, NC?" --model gpt-5.1
-node bin/sealevel-codex.mjs codex        # full interactive Codex session, NOAA tools attached
+node bin/sealevel-codex.mjs codex        # full interactive Codex session, tide-gauge tools attached
 ```
 
 How each question runs: `codex exec --json --sandbox workspace-write` in this

@@ -47,18 +47,20 @@ table{border-collapse:collapse;font-size:12.5px;margin:6px 0;font-variant-numeri
 #viewer .vb{overflow:auto;padding:14px}
 a{color:var(--ac)}
 @media (max-width:900px){body{grid-template-columns:1fr}aside{display:none}}
+.clar{margin-top:10px;border:1px solid var(--ac);border-radius:12px;padding:10px 14px;background:var(--s2)}.clar .cq{font-weight:600;margin-bottom:8px}.clar .cq::before{content:'Question for you · ';color:var(--ac);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.clar .co{display:flex;flex-wrap:wrap;gap:8px}.clar .co button{border-radius:999px;font-size:13.5px}.clar .ch{font-size:12px;color:var(--t3);margin-top:8px}
 </style>
 </head>
 <body>
 <header>
-  <h1>sealevel web<small>Claude Code + NOAA tide-gauge MCP + skills · NC State MEAS</small></h1>
+  <h1>sealevel web<small>Claude Code + tide-gauge MCP (NOAA, PSMSL, UHSLC) + skills · NC State MEAS</small></h1>
   <span class="badge" id="sess">new conversation</span>
   <button id="newchat">New chat</button>
 </header>
 <main id="main">
   <div class="empty" id="empty">
     <h2>Ask anything about sea level</h2>
-    <div>The agent finds the nearest NOAA tide gauge, downloads the data, analyzes it, and shows plots and data files right here.</div>
+    <div>The agent finds the nearest tide gauge (US or worldwide), downloads the data, analyzes it, and shows plots and data files right here.</div>
     <div class="ex" id="ex"></div>
     <div class="legend">Steps are color-coded: <span style="color:var(--skill)">■ Skill</span><span style="color:var(--mcp)">■ MCP tool</span><span style="color:var(--tool)">■ Claude Code tool</span></div>
   </div>
@@ -131,6 +133,18 @@ function addBot(){const d=document.createElement('div');d.className='msg bot';
 const down=()=>{const m=$('#main');m.scrollTop=m.scrollHeight};
 function step(bot,cls,who,what){const l=bot.querySelector('.list');const s=document.createElement('div');s.className='st '+cls;s.innerHTML=(who?`<span class="w">${esc(who)}</span>`:'')+`<span class="x">${esc(what)}</span>`;l.appendChild(s);
   const n=l.querySelectorAll('.st:not(.res)').length;bot.querySelector('summary').textContent=`Agent steps (${n})`;down()}
+/* Clarifying questions: the agent ends a turn with <clarify>Q: ...\n- option\n- option</clarify> (see AGENTS.md). */
+function renderAnswer(el,text){
+  text=String(text||'');const m=text.match(/<clarify>([\s\S]*?)<\/clarify>/i);
+  if(!m){el.innerHTML=md(text||'(no answer text)');return}
+  const lines=m[1].split('\n').map(s=>s.trim()).filter(Boolean);
+  const ql=(lines.find(l=>/^q(uestion)?\s*:/i.test(l))||lines.find(l=>!/^[-*•]\s/.test(l))||'').replace(/^q(uestion)?\s*:\s*/i,'');
+  const opts=lines.filter(l=>/^[-*•]\s+/.test(l)).map(l=>l.replace(/^[-*•]\s+/,''));
+  const body=text.replace(m[0],'').trim();
+  el.innerHTML=(body?md(body):'')+`<div class="clar"><div class="cq">${esc(ql)}</div><div class="co">${opts.map(o=>`<button data-reply="${esc(o)}">${esc(o)}</button>`).join('')}</div><div class="ch">${opts.length?'Pick one, or type your own answer below.':'Type your answer below.'}</div></div>`;
+  $('#q').placeholder='Answer the agent’s question, or ask something else…';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-reply]');if(b&&!RUNNING){ask(b.dataset.reply)}});
 async function ask(q){
   q=q.trim();if(!q||RUNNING)return;RUNNING=true;$('#send').disabled=true;$('#q').value='';
   addUser(q);const bot=addBot();const att=bot.querySelector('.att');const shown=new Set();let answered=false;
@@ -149,7 +163,7 @@ async function ask(q){
           att.querySelectorAll('.card').forEach(c=>{if(c.querySelector('b')?.textContent===f.path)c.remove()});
           if(['image','table','markdown'].includes(f.kind))await renderFile(f,att);else{const c=document.createElement('div');c.className='cap';c.innerHTML=`<a href="#" data-open="${esc(f.path)}">${esc(f.path)}</a>`;att.appendChild(c)}}
           refreshFiles()}
-        else if(ev.type==='answer'){answered=true;bot.querySelector('.ans').innerHTML=md(ev.text||'(no answer text)')}
+        else if(ev.type==='answer'){answered=true;renderAnswer(bot.querySelector('.ans'),ev.text)}
         else if(ev.type==='error'){answered=true;bot.querySelector('.ans').innerHTML=`<p style="color:var(--err)">Error: ${esc(ev.message)}</p>`}
         else if(ev.type==='done'){bot.querySelector('.b > .meta').textContent=[ev.turns?ev.turns+' model turns':'',ev.cost_usd!=null?'$'+ev.cost_usd.toFixed(3):''].filter(Boolean).join(' · ')}
         down()}}
@@ -158,7 +172,7 @@ async function ask(q){
   }catch(e){bot.querySelector('.ans').innerHTML=`<p style="color:var(--err)">Error: ${esc(e.message)}</p>`}
   RUNNING=false;$('#send').disabled=false;$('#q').focus();refreshFiles();down();
 }
-const EX=["How has sea level changed at Wilmington, NC over the past 10 years?","Compare Duck, Norfolk and Charleston since 1996 and plot them","Which NC gauge has the highest and which the lowest rate?","Why is Galveston so different from Boston?","Is sea level rise accelerating at Duck? Show your work.","Make a one-page report on Outer Banks sea level for my class"];
+const EX=["How has sea level changed at Wilmington, NC over the past 10 years?","Compare Duck, Norfolk and Charleston since 1996 and plot them","Which NC gauge has the highest and which the lowest rate?","Why is Galveston so different from Boston?","How much will sea level rise at Wilmington, NC in the next 10 years?","Compare Hong Kong, Sydney and Brest since 1990 and plot them","Where in Japan is sea level rising fastest since 2000?","Is sea level rise accelerating at Duck? Show your work.","Make a one-page report on Outer Banks sea level for my class"];
 EX.forEach(t=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>ask(t);$('#ex').appendChild(b)});
 $('#send').onclick=()=>ask($('#q').value);
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask($('#q').value)}});

@@ -1,7 +1,7 @@
 # Sea-level agent — Claude Code version
 
-Claude (via the Claude Code CLI) answers sea-level questions with real NOAA
-tide-gauge data, using the shared `noaa-tides` MCP server and six skills.
+Claude (via the Claude Code CLI) answers sea-level questions with real
+tide-gauge data, using the shared `noaa-tides` MCP server and seven skills.
 
 | Piece | Where |
 |---|---|

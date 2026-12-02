@@ -3,8 +3,10 @@ name: sea-level-at-place
 description: Sea-level trend at one or more named places over a period (e.g. "past 10 years at Duck and Boston").
 ---
 Steps:
-1. For each place: geocode(place) -> find_stations(lat, lon, radius_miles=50).
-   Pick the first (nearest) station. If the list is empty, report
+1. For each place: geocode(place). If it says ambiguous: true, ask which
+   place with a <clarify> block and stop. Otherwise -> find_stations(lat, lon, radius_miles=50).
+   Pick the nearest station (in the US the NOAA one;
+   elsewhere a psmsl: one, or uhslc: for 2026). If the list is empty, report
    nearest_outside_radius and stop for that place.
 2. compute_trend(station_id, start_year, end_year) for each gauge.
    If it returns an error, try the next nearest station (max 3 tries).

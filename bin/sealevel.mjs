@@ -89,7 +89,7 @@ async function pick(rl, title, options, def) { // options: [[key, label, note?]]
   let rl = null;
   if (!engine || !mode) {
     rl = lineReader();
-    console.log(bold('sealevel') + dim(' — ask about sea level at any US tide gauge (NOAA data)'));
+    console.log(bold('sealevel') + dim(' — ask about sea level at tide gauges in the US and worldwide'));
   }
   let ost = null;
   if (!engine) {

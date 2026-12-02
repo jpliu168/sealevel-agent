@@ -2,14 +2,14 @@
 
 The same idea without Claude Code or any cloud AI: a model running on your
 computer through [Ollama](https://ollama.com) (default `qwen3.5:9b`) plans the
-steps, calls the shared NOAA tools, and writes the answer.
+steps, calls the shared tide-gauge tools (NOAA, PSMSL, UHSLC), and writes the answer.
 
 | Piece | Claude Code version | This version |
 |---|---|---|
 | **LLM** | Claude (cloud) | `qwen3.5:9b` or another Ollama model with tool calling (local) |
 | **Harness** | Claude Code | `app/agent.mjs`, about 200 lines: the loop, an MCP client, tool-call repair |
 | **Agent instructions** | `AGENTS.md` | `AGENTS.md`, shorter and more explicit for a small model |
-| **Skills** | 6 in `.claude/skills/` | 4 in `skills/`, loaded by our `load_skill` tool |
+| **Skills** | 7 in `.claude/skills/` | 5 in `skills/`, loaded by our `load_skill` tool |
 | **MCP server** | `../shared/mcp/noaa-tides-server.mjs` | the **same** file |
 
 ## Requirements
@@ -43,7 +43,7 @@ Options: `--model granite4.1:8b` (or pick in the web page), `--think off`
 - Less reliable tool use. The harness repairs common slips (numbers sent as
   strings, tool calls written as text), and the skills spell out every step,
   but the model may still skip a tool or stop early. Watch the steps panel.
-- Private and free: nothing leaves your computer except the NOAA requests.
+- Private and free: nothing leaves your computer except the data requests to NOAA, PSMSL and UHSLC.
 - No code-running tools, so there are no custom-analysis or report skills.
 
 A good demo: ask the same question here and in `../claude-code` and compare

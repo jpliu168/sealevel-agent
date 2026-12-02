@@ -24,6 +24,24 @@ const MODEL = opt('model', DEFAULT_MODEL);
 const THINK = opt('think') === 'on' ? true : opt('think') === 'off' ? false : undefined;
 const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--model', '--think', '--port'].includes(args[i - 1])));
 
+/* Clarifying questions: the agent ends a turn with <clarify>Q: ...\n- option\n- option</clarify> (see AGENTS.md). */
+let LAST_OPTIONS = [], ONE_SHOT = false;
+function splitClarify(t) {
+  t = String(t || ''); const m = t.match(/<clarify>([\s\S]*?)<\/clarify>/i);
+  if (!m) return { text: t, q: null, options: [] };
+  const lines = m[1].split('\n').map(s => s.trim()).filter(Boolean);
+  const ql = lines.find(l => /^q(uestion)?\s*:/i.test(l)) || lines.find(l => !/^[-*•]\s/.test(l)) || '';
+  return { text: t.replace(m[0], '').trim(), q: ql.replace(/^q(uestion)?\s*:\s*/i, ''), options: lines.filter(l => /^[-*•]\s+/.test(l)).map(l => l.replace(/^[-*•]\s+/, '')) };
+}
+function printClarify(c, oneShot) {
+  LAST_OPTIONS = c.options;
+  console.log(bold('\n? ' + c.q));
+  c.options.forEach((o, i) => console.log(cyan(`  ${i + 1}) `) + o));
+  console.log(dim(oneShot ? 'Ask again with more detail, or use: sealevel ollama chat (it keeps the conversation).' : (c.options.length ? 'Type a number, or answer in your own words.' : 'Type your answer.')));
+}
+/** In chat, "2" means the second option of the agent's last question. */
+const resolveReply = q => (/^\d+$/.test(q) && LAST_OPTIONS[+q - 1]) ? LAST_OPTIONS[+q - 1] : q;
+
 let streaming = false, streamed = '';
 function printEvent(ev, quiet) {
   if (ev.type !== 'delta' && streaming) { process.stdout.write('\n'); streaming = false; }
@@ -33,9 +51,14 @@ function printEvent(ev, quiet) {
     case 'tool': if (!quiet) console.log((ev.who === 'Skill' ? violet : green)('▸ ' + ev.who) + ' ' + dim(ev.what)); break;
     case 'result': if (!quiet) console.log((ev.error ? red : dim)('   ↳ ' + ev.text)); break;
     case 'files': for (const f of ev.files) console.log(cyan(`  📄 ${f.path}`) + dim(` (${f.kind})`)); break;
-    case 'delta': if (!quiet && !/<tool_call>/.test(streamed + ev.text)) { if (!streaming) { process.stdout.write('\n'); streaming = true; } process.stdout.write(ev.text); } streamed += ev.text; break;
+    case 'delta': if (!quiet && !/<tool_call>|<clar/.test(streamed + ev.text)) { if (!streaming) { process.stdout.write('\n'); streaming = true; } process.stdout.write(ev.text); } streamed += ev.text; break;
     case 'reset_delta': streamed = ''; break;
-    case 'answer': if (quiet || streamed.trim() !== String(ev.text).trim()) console.log('\n' + String(ev.text).replace(/\*\*(.+?)\*\*/g, (m, b) => bold(b))); console.log(''); streamed = ''; break;
+    case 'answer': {
+      const cl = splitClarify(ev.text), shown = streamed.replace(/<clar[\s\S]*$/i, '').trim();
+      if (quiet || shown !== cl.text.trim()) { if (cl.text) console.log('\n' + cl.text.replace(/\*\*(.+?)\*\*/g, (m, b) => bold(b))); }
+      if (cl.q) printClarify(cl, ONE_SHOT); else LAST_OPTIONS = [];
+      console.log(''); streamed = ''; break;
+    }
     case 'error': console.log(red('Error: ' + ev.message)); break;
     case 'done': console.log(dim(`${ev.model} · ${ev.seconds} s · ${ev.tokens} tokens · local`)); break;
   }
@@ -53,7 +76,7 @@ async function chat() {
     if (q === '/new') { history = []; console.log(dim('new conversation')); rl.prompt(); continue; }
     if (q === '/files') { listFiles().forEach(f => console.log(`${f.kind.padEnd(7)} ${f.path}`)); rl.prompt(); continue; }
     rl.pause();
-    history = await runTurn(q, { history, model: MODEL, think: THINK }, ev => printEvent(ev, false));
+    history = await runTurn(resolveReply(q), { history, model: MODEL, think: THINK }, ev => printEvent(ev, false));
     rl.resume(); rl.prompt();
   }
   rl.close(); process.exit(0);
@@ -76,6 +99,10 @@ async function doctor() {
   try { const m = await mcp(); ok(`MCP server noaa-tides: ${m.tools.length} tools`); m.stop(); } catch (e) { bad('MCP server: ' + e.message); }
   try { const r = await fetch('https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8651370.json', { signal: AbortSignal.timeout(8000) }); (r.ok ? ok : bad)('NOAA API reachable'); }
   catch { bad('NOAA API not reachable: the agent will use built-in data (27 gauges, 2016–2025)'); }
+  for (const [nm, url, fb] of [['PSMSL (worldwide monthly)', 'https://psmsl.org/data/obtaining/rlr.monthly.data/filelist.txt', 'built-in PSMSL snapshot'], ['UHSLC (worldwide daily/hourly)', 'https://uhslc.soest.hawaii.edu/erddap/tabledap/global_daily_fast.csv?time&uhslc_id=57&time%3E=2025-01-01&time%3C=2025-01-02', 'no recent worldwide data']]) {
+    try { const r = await fetch(url, { signal: AbortSignal.timeout(10000) }); (r.ok ? ok : bad)(nm + ' reachable' + (r.ok ? '' : ' (HTTP ' + r.status + ')')); }
+    catch { bad(nm + ' not reachable: ' + fb); }
+  }
   if (models.includes(MODEL)) {
     process.stdout.write(dim('Testing tool calling with ' + MODEL + ' … '));
     try {
@@ -100,7 +127,7 @@ const usage = `${bold('sealevel-local')} — sea-level agent on a local Ollama m
 const [cmd, ...rest] = positional;
 (async () => {
   if (!cmd) return chat();
-  if (cmd === 'ask') { const q = rest.join(' '); if (!q) return console.log(usage); await runTurn(q, { model: MODEL, think: THINK }, ev => printEvent(ev, args.includes('--quiet'))); process.exit(0); }
+  if (cmd === 'ask') { ONE_SHOT = true; const q = rest.join(' '); if (!q) return console.log(usage); await runTurn(q, { model: MODEL, think: THINK }, ev => printEvent(ev, args.includes('--quiet'))); process.exit(0); }
   if (cmd === 'web') return web();
   if (cmd === 'models') { try { (await listModels()).forEach(m => console.log((m === DEFAULT_MODEL ? '* ' : '  ') + m)); } catch (e) { console.log(red('Ollama not reachable: ' + e.message)); } return; }
   if (cmd === 'doctor') return doctor();

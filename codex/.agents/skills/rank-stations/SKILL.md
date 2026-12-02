@@ -1,10 +1,13 @@
 ---
 name: rank-stations
-description: Rank all tide gauges in a state by sea-level trend, e.g. "which NC gauge is rising fastest", "highest and lowest in Florida", "top 3 in Virginia since 2000".
+description: Rank all tide gauges in a US state or a country by sea-level trend, e.g. "which NC gauge is rising fastest", "highest and lowest in Florida", "top 3 in Japan since 2000".
 ---
-# Rank the gauges in a state
+# Rank the gauges in a state or country
 
-1. `list_stations` with the two-letter state code.
+1. `list_stations` with the two-letter state code (US), or with `country`
+   (name or ISO3 code) elsewhere. For a country use `source: "psmsl"` and keep
+   only gauges whose `record` covers the period; there can be dozens, so say
+   how many you analyzed.
 2. `compute_trend` for every gauge over the requested period (default 2016–2025).
    Exclude gauges with under 80% of months; list them as excluded with the reason.
 3. Sort by trend and pick the answer:
